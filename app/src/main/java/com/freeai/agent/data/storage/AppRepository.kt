@@ -56,9 +56,20 @@ class AppRepository(
         return try {
             val saved = json.decodeFromString<List<ProviderConfig>>(providersFile.readText())
             val savedById = saved.associateBy { it.id }
-            val mergedDefaults = defaults.map { def -> savedById[def.id] ?: def }
-            val customProviders = saved.filter { item -> defaults.none { it.id == item.id } }
-            mergedDefaults + customProviders
+            defaults.map { def ->
+                val existing = savedById[def.id]
+                if (existing != null) {
+                    def.copy(
+                        baseUrl = existing.baseUrl.ifBlank { def.baseUrl },
+                        apiKey = existing.apiKey.ifBlank { def.apiKey },
+                        selectedModel = existing.selectedModel.ifBlank { def.selectedModel },
+                        discoveredModels = existing.discoveredModels,
+                        isEnabled = existing.isEnabled
+                    )
+                } else {
+                    def
+                }
+            }
         } catch (_: Exception) {
             defaults
         }

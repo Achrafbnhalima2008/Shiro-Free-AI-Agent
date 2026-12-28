@@ -1,58 +1,48 @@
-# وكيل الذكاء الاصطناعي المجاني لأندرويد (Free AI Agent Android)
+# وكيل شيرو الذكي لأندرويد — Shiro Free AI Agent
 
-تطبيق أندرويد حديث مبني بـ **Kotlin + Jetpack Compose + Material 3** يعمل كـ **وكيل ذكاء اصطناعي (AI Agent)** متكامل مع دعم الواجهة العربية (RTL)، وأدوات مدمجة تعمل على الجهاز، وتبديل تلقائي (Auto-Fallback) بين 5 مزودين مجانيين متوافقين مع OpenAI API، وجاهز تماماً للتجميع عبر **GitHub Actions**.
+تطبيق أندرويد حديث مبني بـ **Kotlin + Jetpack Compose + Material 3** يعمل كـ **وكيل ذكاء اصطناعي (AI Agent)** مجاني بالكامل **بدون أي مفاتيح API**، مع دعم الملفات، الرسائل الصوتية، المكالمة الصوتية الحية، الإشعارات، خلفيات مرتبة قابلة للتخصيص، وتبديل اللغة (العربية / الإنجليزية)، وجاهز للتجميع التلقائي عبر **GitHub Actions**.
 
-## المزودون المجانيون المدمجون
+---
 
-| المزود | طريقة الوصول | الحصة المجانية | عنوان Base URL |
-|---|---|---|---|
-| **AI Horde** | بدون مفتاح (المفتاح المجهول `0000000000`) | مجاني بالكامل، مع أولوية في الطابور | `https://oai.aihorde.net/v1` |
-| **APIsFreeLLM** | بدون مفتاح (مع محدد معدل 1 طلب/ثانية مدمج) | 1 طلب/ثانية لكل IP | `https://api.apillmfree.com/v1` |
-| **Inferway** | حساب مجاني (أدخل مفتاح API من تبويب المزودون) | 2 مليون token/يوم | `https://api.inferway.ai/v1` |
-| **Kitani** | حساب مجاني (أدخل مفتاح API من تبويب المزودون) | 200 طلب/يوم | `https://api.kitani.ai/v1` |
-| **uncensored-llm.sbs** | بدون مفتاح | يدّعي المجانية بالكامل | `https://uncensored-llm.sbs/v1` |
+## المزودون المجانيون الجاهزون فوراً (بدون مفاتيح)
 
-## ميزات وكيل الذكاء الاصطناعي (AI Agent)
+| # | المزود | طريقة الوصول | الحصة المجانية | Base URL | النماذج المجانية |
+|---|---|---|---|---|---|
+| 1 | **APIsFreeLLM** | بدون مفتاح (محدد سرعة 1 طلب/ثانية مدمج) | 1 طلب/ثانية لكل IP | `https://api.apillmfree.com/v1` | `free-ai` + تحديث تلقائي من `/v1/models` |
+| 2 | **AI Horde** | بدون مفتاح (المفتاح المجهول `0000000000`) | مجاني بالكامل، مع أولوية في الطابور | `https://oai.aihorde.net/v1` | جميع نماذج AI Horde المجانية (23+ نموذج مدمج مثل `Qwen4-35B`, `gemma-4-E4B-it`, `L3-8B-Stheno`, `Llama-3.2` + تحديث تلقائي حي) |
 
-- **محرك وكيل هجين (Hybrid ReAct + Tool Calling):** يدعم استدعاء الأدوات عبر جميع المزودين المجانيين حتى النماذج التي لا تدعم Function Calling الأصلي من OpenAI، مع عرض خطوات التفكير وتنفيذ الأدوات بشكل قابل للطي داخل المحادثة.
-- **أدوات مدمجة تعمل مباشرة على الهاتف:**
-  - `calculator`: آلة حاسبة علمية دقيقة (`+ - * / ^ % sqrt sin cos tan ln log pi e`).
-  - `device_datetime`: التاريخ والوقت والمنطقة الزمنية بدقة.
-  - `web_fetch`: قراءة محتوى الروابط العامة وصفحات الويب وتلخيصها.
-  - `save_note` / `list_notes` / `search_notes` / `delete_note`: ذاكرة دائمة وملاحظات محفوظة محلياً للوكيل.
-  - `device_info`: معلومات الجهاز ونسبة البطارية.
-- **جلب النماذج تلقائياً (`GET /models`) واختبار الاتصال:** لكل مزود مع إمكانية تعديل الـ Base URL أو إدخال أي Model ID يدوياً.
-- **التحويل التلقائي (Auto-Fallback):** عند انشغال مزود أو تجاوز الحصة، يتحول تلقائياً للمزود المجاني الجاهز التالي.
+---
 
-## طريقة التجميع عبر أدوات GitHub (GitHub Actions)
+## الميزات المتكاملة في التطبيق
 
-المشروع يحتوي مسبقاً على ملف التجميع التلقائي `.github/workflows/android-build.yml` وملفات Gradle Wrapper (`gradlew`).
+- **دعم الملفات (File Attachments):** إرفاق ملفات النصوص والكود وJSON وCSV وMarkdown والصور والملفات الصوتية لتحليلها ومناقشتها مباشرة مع الوكيل.
+- **الرسائل الصوتية (Voice Messages) وقراءة الردود (TTS):** إرسال رسائل بصوتك (العربية أو الإنجليزية) وقراءة ردود الوكيل صوتياً تلقائياً أو بضغطة زر.
+- **المكالمة الصوتية الحية مع الوكيل (Live Voice Call):** واجهة مكالمة كاملة بحلقة تفاعل صوتي (استماع -> تفكير -> رد صوتي -> استماع تلقائي) مع مؤقت وزر كتم وإنهاء المكالمة.
+- **الإشعارات الذكية (Notifications):** إشعارات أندرويد عند اكتمال ردود الوكيل + أداة `send_notification` التي تمكّن الوكيل من إرسال تذكيرات فورية لهاتفك.
+- **خلفيات مرتبة وإعدادات مظهر ولغة:**
+  - 5 خلفيات مرتبة مدمجة (`شفق ليلي`, `شبكة ذكية`, `زمردي هادئ`, `مخملي ملكي`, `صافي بسيط`) + إمكانية **اختيار صورة مخصصة من المعرض** مع التحكم بنسبة التعتيم.
+  - وضع داكن / فاتح / تلقائي.
+  - تبديل فوري بين **العربية (RTL)** و **English (LTR)**.
+- **أدوات الوكيل المدمجة:** `calculator`, `device_datetime`, `web_fetch`, `send_notification`, `save_note`, `list_notes`, `search_notes`, `delete_note`, `device_info`.
 
-1. أنشئ مستودعاً جديداً على GitHub وارفع محتويات هذا المشروع إليه:
+---
+
+## التجميع عبر أدوات GitHub (GitHub Actions)
+
+المشروع جاهز بملف `.github/workflows/android-build.yml` و Gradle Wrapper:
+
+1. ارفع المشروع إلى مستودعك على GitHub:
    ```bash
-   git add .
-   git commit -m "Initial commit: Free AI Agent Android"
-   git branch -M main
    git remote add origin https://github.com/<USERNAME>/<REPO>.git
    git push -u origin main
    ```
-2. انتقل إلى تبويب **Actions** في مستودعك على GitHub.
-3. سيبدأ سير العمل **Build Android APK** تلقائياً (أو يمكنك تشغيله يدوياً عبر زر **Run workflow**).
-4. بعد انتهاء التجميع (حوالي 2–3 دقائق)، ستجد ملفات APK جاهزة للتحميل في قسم **Artifacts**:
-   - `FreeAIAgent-debug-apk` (جاهز للتثبيت المباشر على هاتفك أندرويد)
-   - `FreeAIAgent-release-apk`
+2. افتح تبويب **Actions** وسيبدأ سير العمل **Build Android APK** تلقائياً.
+3. حمّل `FreeAIAgent-debug-apk` أو `FreeAIAgent-release-apk` من قسم **Artifacts**.
 
-### توقيع نسخة Release اختيارياً عبر GitHub Secrets
+---
 
-إذا أردت توقيع `Release APK` تلقائياً، أضف الأسرار التالية في `Settings -> Secrets and variables -> Actions`:
-- `KEYSTORE_BASE64`: محتوى ملف `.jks` مشفّر بـ Base64
-- `KEYSTORE_PASSWORD`: كلمة مرور الـ Keystore
-- `KEY_ALIAS`: الاسم المستعار للمفتاح
-- `KEY_PASSWORD`: كلمة مرور المفتاح
+## حقوق المطور — Developer Credits
 
-## التجميع محلياً
-
-```bash
-./gradlew testDebugUnitTest
-./gradlew assembleDebug
-```
+- **𝑺𝒉𝒊𝒓𝒐 | شِــيــرُو**
+- **Developer:** [t.me/zzaev](https://t.me/zzaev)
+- **Telegram channel:** [https://t.me/ueeouz](https://t.me/ueeouz)

@@ -3,6 +3,7 @@ package com.freeai.agent
 import com.freeai.agent.agent.AgentEngine
 import com.freeai.agent.agent.CalculatorTool
 import com.freeai.agent.agent.ListNotesTool
+import com.freeai.agent.agent.NotificationTool
 import com.freeai.agent.agent.SaveNoteTool
 import com.freeai.agent.agent.ToolRegistry
 import com.freeai.agent.agent.WebFetchTool
@@ -10,6 +11,8 @@ import com.freeai.agent.data.model.AgentNote
 import com.freeai.agent.data.model.AgentSettings
 import com.freeai.agent.data.model.AuthType
 import com.freeai.agent.data.model.DefaultProviders
+import com.freeai.agent.data.model.DeveloperCredits
+import com.freeai.agent.data.model.FileAttachment
 import com.freeai.agent.data.model.OpenAiMessage
 import com.freeai.agent.data.model.OpenAiToolDefinition
 import com.freeai.agent.data.model.ProviderConfig
@@ -18,6 +21,7 @@ import com.freeai.agent.data.network.LlmClient
 import com.freeai.agent.data.network.LlmCompletionResult
 import com.freeai.agent.data.network.OpenAiCompatibleClient
 import com.freeai.agent.data.storage.NotesRepository
+import com.freeai.agent.platform.NotificationSender
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -44,34 +48,27 @@ class AgentEngineTest {
     }
 
     @Test
-    fun defaultProvidersMatchAllFiveRequestedEndpoints() {
+    fun defaultProvidersContainOnlyTheTwoKeylessProvidersWithAllFreeModels() {
         val providers = DefaultProviders.list()
-        assertEquals(5, providers.size)
+        assertEquals(2, providers.size)
 
-        val byUrl = providers.associateBy { it.baseUrl }
-        assertTrue(byUrl.containsKey("https://oai.aihorde.net/v1"))
-        assertTrue(byUrl.containsKey("https://api.apillmfree.com/v1"))
-        assertTrue(byUrl.containsKey("https://api.inferway.ai/v1"))
-        assertTrue(byUrl.containsKey("https://api.kitani.ai/v1"))
-        assertTrue(byUrl.containsKey("https://uncensored-llm.sbs/v1"))
-
-        val aiHorde = byUrl.getValue("https://oai.aihorde.net/v1")
-        assertEquals(AuthType.NO_KEY_ANONYMOUS, aiHorde.authType)
-        assertEquals("0000000000", aiHorde.effectiveApiKey)
-        assertTrue(aiHorde.isReadyToUse)
-
-        val apisFree = byUrl.getValue("https://api.apillmfree.com/v1")
+        val byId = providers.associateBy { it.id }
+        val apisFree = byId.getValue(DefaultProviders.APIS_FREE_LLM_ID)
+        assertEquals("https://api.apillmfree.com/v1", apisFree.baseUrl)
         assertEquals(AuthType.NO_KEY, apisFree.authType)
+        assertEquals("free-ai", apisFree.selectedModel)
         assertTrue(apisFree.minRequestIntervalMs >= 1000L)
         assertTrue(apisFree.isReadyToUse)
 
-        val inferway = byUrl.getValue("https://api.inferway.ai/v1")
-        assertEquals(AuthType.FREE_ACCOUNT_KEY, inferway.authType)
-        assertFalse(inferway.isReadyToUse)
-        assertTrue(inferway.copy(apiKey = "test-key").isReadyToUse)
+        val aiHorde = byId.getValue(DefaultProviders.AI_HORDE_ID)
+        assertEquals("https://oai.aihorde.net/v1", aiHorde.baseUrl)
+        assertEquals(AuthType.NO_KEY_ANONYMOUS, aiHorde.authType)
+        assertEquals("0000000000", aiHorde.effectiveApiKey)
+        assertTrue(aiHorde.allKnownModels.size >= 20)
+        assertTrue(aiHorde.isReadyToUse)
 
-        val kitani = byUrl.getValue("https://api.kitani.ai/v1")
-        assertEquals(AuthType.FREE_ACCOUNT_KEY, kitani.authType)
+        assertEquals("t.me/zzaev", DeveloperCredits.TELEGRAM_HANDLE)
+        assertEquals("https://t.me/ueeouz", DeveloperCredits.CHANNEL_URL)
     }
 
     @Test
@@ -87,6 +84,72 @@ class AgentEngineTest {
 
         val r3 = tool.execute(buildJsonObject { put("expression", "10 / 0") })
         assertTrue(r3.isError)
+    }
+
+    @Test
+    fun notificationToolSendsRealNotificationThroughSender() = runTest {
+        var sentTitle = ""
+        var sentBody = ""
+        val fakeSender = object : NotificationSender {
+            override fun sendNotification(title: String, body: String): Boolean {
+                sentTitle = title
+                sentBody = body
+                return true
+            }
+        }
+
+        val tool = NotificationTool(fakeSender)
+        val res = tool.execute(
+            buildJsonObject {
+                put("title", "تذكير")
+                put("message", "وقت الاجتماع")
+            }
+        )
+        assertFalse(res.isError)
+        assertEquals("تذكير", sentTitle)
+        assertEquals("وقت الاجتماع", sentBody)
+    }
+
+    @Test
+    fun agentEngineEnrichesPromptWithAttachedFileContent() = runTest {
+        val registry = ToolRegistry(listOf(CalculatorTool()))
+        var capturedPrompt = ""
+        val fakeClient = object : LlmClient {
+            override suspend fun chatCompletion(
+                provider: ProviderConfig,
+                messages: List<OpenAiMessage>,
+                temperature: Float,
+                maxTokens: Int,
+                tools: List<OpenAiToolDefinition>?
+            ): LlmCompletionResult {
+                capturedPrompt = messages.last().content.orEmpty()
+                return LlmCompletionResult("تم تحليل الملف", modelUsed = provider.selectedModel, latencyMs = 20)
+            }
+
+            override suspend fun fetchModels(provider: ProviderConfig): List<String> = emptyList()
+            override suspend fun testConnection(provider: ProviderConfig): ConnectionTestResult =
+                ConnectionTestResult(true, "ok", 10)
+        }
+
+        val engine = AgentEngine(fakeClient, registry)
+        val providers = DefaultProviders.list()
+        val file = FileAttachment(
+            displayName = "notes.txt",
+            mimeType = "text/plain",
+            sizeBytes = 42,
+            extractedText = "Hello Shiro AI Agent"
+        )
+        engine.runTurn(
+            userPrompt = "لخّص الملف",
+            history = emptyList(),
+            primaryProvider = providers.first(),
+            allProviders = providers,
+            settings = AgentSettings(agentModeEnabled = false),
+            attachments = listOf(file)
+        )
+
+        assertTrue(capturedPrompt.contains("notes.txt"))
+        assertTrue(capturedPrompt.contains("Hello Shiro AI Agent"))
     }
 
     @Test
@@ -152,7 +215,7 @@ class AgentEngineTest {
     }
 
     @Test
-    fun agentEngineFallsBackToNextReadyProviderOnFailure() = runTest {
+    fun agentEngineFallsBackBetweenKeylessProvidersOnFailure() = runTest {
         val registry = ToolRegistry(listOf(CalculatorTool()))
         val fakeClient = object : LlmClient {
             override suspend fun chatCompletion(
@@ -201,8 +264,8 @@ class AgentEngineTest {
             OpenAiCompatibleClient.buildEndpoint("https://oai.aihorde.net/v1/", "chat/completions")
         )
 
-        val standardJson = """{"data":[{"id":"llama-3"},{"id":"qwen-2.5"}]}"""
-        assertEquals(listOf("llama-3", "qwen-2.5"), client.parseModelsList(standardJson))
+        val standardJson = """{"data":[{"id":"free-ai"},{"id":"koboldcpp/gemma-4-E4B-it"}]}"""
+        assertEquals(listOf("free-ai", "koboldcpp/gemma-4-E4B-it"), client.parseModelsList(standardJson))
 
         val errJson = """{"error":{"message":"Rate limit reached"}}"""
         assertEquals("Rate limit reached", client.extractErrorMessage(errJson, 429, "Too Many Requests"))

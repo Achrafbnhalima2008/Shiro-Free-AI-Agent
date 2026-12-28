@@ -18,25 +18,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,6 +54,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -63,25 +72,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.freeai.agent.data.model.AppLanguage
 import com.freeai.agent.data.model.ChatMessage
 import com.freeai.agent.data.model.ChatSession
+import com.freeai.agent.data.model.DeveloperCredits
+import com.freeai.agent.data.model.FileAttachment
 import com.freeai.agent.data.model.MessageRole
 import com.freeai.agent.data.model.ProviderConfig
 import com.freeai.agent.data.model.ToolExecutionRecord
+import com.freeai.agent.platform.FileAttachmentProcessor
+import com.freeai.agent.ui.AppStrings
 import com.freeai.agent.ui.MainViewModel
 import com.freeai.agent.ui.theme.EmeraldSuccess
+import com.freeai.agent.ui.theme.RoseError
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
     viewModel: MainViewModel,
-    onNavigateToProviders: () -> Unit
+    strings: AppStrings,
+    onNavigateToProviders: () -> Unit,
+    onPickFile: () -> Unit,
+    onRequestVoiceMessage: () -> Unit,
+    onRequestVoiceCall: () -> Unit
 ) {
     val session by viewModel.currentSession.collectAsState()
     val sessions by viewModel.sessions.collectAsState()
@@ -91,6 +111,10 @@ fun ChatScreen(
     val isRunning by viewModel.isRunning.collectAsState()
     val liveStatus by viewModel.liveStatus.collectAsState()
     val liveToolSteps by viewModel.liveToolSteps.collectAsState()
+    val pendingAttachments by viewModel.pendingAttachments.collectAsState()
+    val isListening by viewModel.isListening.collectAsState()
+    val partialTranscript by viewModel.partialTranscript.collectAsState()
+    val isSpeaking by viewModel.isSpeaking.collectAsState()
 
     var inputText by remember { mutableStateOf("") }
     var showProviderSheet by remember { mutableStateOf(false) }
@@ -109,7 +133,7 @@ fun ChatScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
             ),
             title = {
                 Column(
@@ -126,13 +150,13 @@ fun ChatScreen(
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.Default.SwapHoriz,
-                            contentDescription = "تبديل المزود",
+                            contentDescription = null,
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
                     Text(
-                        text = activeProvider.selectedModel,
+                        text = activeProvider.selectedModel.substringAfterLast('/'),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -142,10 +166,17 @@ fun ChatScreen(
             },
             navigationIcon = {
                 IconButton(onClick = { showHistorySheet = true }) {
-                    Icon(Icons.Default.History, contentDescription = "سجل المحادثات")
+                    Icon(Icons.Default.History, contentDescription = strings.historyTitle)
                 }
             },
             actions = {
+                IconButton(onClick = onRequestVoiceCall) {
+                    Icon(
+                        imageVector = Icons.Default.Call,
+                        contentDescription = strings.voiceCallTitle,
+                        tint = EmeraldSuccess
+                    )
+                }
                 FilterChip(
                     selected = settings.agentModeEnabled,
                     onClick = {
@@ -153,7 +184,7 @@ fun ChatScreen(
                     },
                     label = {
                         Text(
-                            text = if (settings.agentModeEnabled) "وكيل" else "دردشة",
+                            text = if (settings.agentModeEnabled) strings.agentModeLabel else strings.chatModeLabel,
                             style = MaterialTheme.typography.labelSmall
                         )
                     },
@@ -161,28 +192,31 @@ fun ChatScreen(
                         Icon(
                             imageVector = if (settings.agentModeEnabled) Icons.Default.AutoAwesome else Icons.Default.SmartToy,
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 )
                 IconButton(onClick = { viewModel.createNewSession() }) {
-                    Icon(Icons.Default.Add, contentDescription = "محادثة جديدة")
+                    Icon(Icons.Default.Add, contentDescription = strings.newChat)
                 }
             }
         )
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (session.messages.isEmpty() && !isRunning) {
                 EmptyAgentWelcome(
                     provider = activeProvider,
+                    language = settings.language,
+                    strings = strings,
                     agentMode = settings.agentModeEnabled,
                     onPromptSelected = { prompt ->
                         inputText = ""
                         viewModel.sendMessage(prompt)
                     },
-                    onOpenProviders = { showProviderSheet = true }
+                    onOpenProviders = { showProviderSheet = true },
+                    onStartVoiceCall = onRequestVoiceCall
                 )
             } else {
                 LazyColumn(
@@ -194,9 +228,14 @@ fun ChatScreen(
                     items(session.messages, key = { it.id }) { message ->
                         ChatMessageBubble(
                             message = message,
+                            strings = strings,
+                            isSpeaking = isSpeaking,
                             isLastAssistant = message.role == MessageRole.ASSISTANT &&
                                 message.id == session.messages.lastOrNull()?.id,
                             onCopy = { clipboard.setText(AnnotatedString(message.content)) },
+                            onSpeak = {
+                                if (isSpeaking) viewModel.stopSpeaking() else viewModel.speakText(message.content)
+                            },
                             onRegenerate = { viewModel.regenerateLastResponse() }
                         )
                     }
@@ -213,76 +252,164 @@ fun ChatScreen(
             }
         }
 
+        // Live voice recording indicator
+        AnimatedVisibility(visible = isListening) {
+            Surface(
+                color = EmeraldSuccess.copy(alpha = 0.18f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Mic,
+                        contentDescription = null,
+                        tint = EmeraldSuccess,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = partialTranscript.ifBlank { strings.listeningNow },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Pending file attachment chips
+        AnimatedVisibility(visible = pendingAttachments.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(pendingAttachments, key = { it.id }) { file ->
+                    InputChip(
+                        selected = true,
+                        onClick = { viewModel.removePendingAttachment(file.id) },
+                        label = {
+                            Text(
+                                text = "${file.displayName} (${FileAttachmentProcessor.formatFileSize(file.sizeBytes)})",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        trailingIcon = {
+                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    )
+                }
+            }
+        }
+
+        // Composer bar
         Surface(
             tonalElevation = 4.dp,
-            color = MaterialTheme.colorScheme.surface
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
+                IconButton(
+                    onClick = onPickFile,
+                    enabled = !isRunning
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AttachFile,
+                        contentDescription = strings.attachFile,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+
                 OutlinedTextField(
                     value = inputText,
                     onValueChange = { inputText = it },
                     modifier = Modifier.weight(1f),
                     placeholder = {
                         Text(
-                            text = if (settings.agentModeEnabled) {
-                                "اطلب مهمة من الوكيل (حساب، ملاحظة، قراءة رابط، سؤال)..."
-                            } else {
-                                "اكتب رسالتك هنا..."
-                            }
+                            text = if (settings.agentModeEnabled) strings.inputHintAgent else strings.inputHintChat,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     maxLines = 4,
                     shape = RoundedCornerShape(22.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                IconButton(
+                    onClick = onRequestVoiceMessage,
+                    enabled = !isRunning,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isListening) RoseError else MaterialTheme.colorScheme.surfaceVariant
+                        )
+                ) {
+                    Icon(
+                        imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
+                        contentDescription = strings.voiceMessage,
+                        tint = if (isListening) Color.White else MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                val canSend = inputText.isNotBlank() || pendingAttachments.isNotEmpty()
                 if (isRunning) {
                     IconButton(
                         onClick = { viewModel.stopGeneration() },
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(46.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.error)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Stop,
-                            contentDescription = "إيقاف",
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onError
                         )
                     }
                 } else {
                     IconButton(
                         onClick = {
-                            val prompt = inputText.trim()
-                            if (prompt.isNotEmpty()) {
+                            if (canSend) {
+                                val prompt = inputText.trim()
                                 inputText = ""
                                 viewModel.sendMessage(prompt)
                             }
                         },
-                        enabled = inputText.isNotBlank(),
+                        enabled = canSend,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(46.dp)
                             .clip(CircleShape)
                             .background(
-                                if (inputText.isNotBlank()) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                }
+                                if (canSend) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceVariant
                             )
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "إرسال",
-                            tint = if (inputText.isNotBlank()) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                            contentDescription = null,
+                            tint = if (canSend) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -294,6 +421,8 @@ fun ChatScreen(
         ProviderQuickSwitchSheet(
             providers = providers,
             activeProviderId = activeProvider.id,
+            language = settings.language,
+            strings = strings,
             onSelect = {
                 viewModel.selectProvider(it.id)
                 showProviderSheet = false
@@ -310,6 +439,7 @@ fun ChatScreen(
         ChatHistorySheet(
             sessions = sessions,
             activeSessionId = session.id,
+            strings = strings,
             onSelect = {
                 viewModel.selectSession(it.id)
                 showHistorySheet = false
@@ -327,30 +457,26 @@ fun ChatScreen(
 @Composable
 private fun EmptyAgentWelcome(
     provider: ProviderConfig,
+    language: AppLanguage,
+    strings: AppStrings,
     agentMode: Boolean,
     onPromptSelected: (String) -> Unit,
-    onOpenProviders: () -> Unit
+    onOpenProviders: () -> Unit,
+    onStartVoiceCall: () -> Unit
 ) {
-    val starters = listOf(
-        "احسب لي بدقة: (1450 * 18) / 12 + sqrt(2025)",
-        "احفظ في ذاكرتك ملاحظة بعنوان 'خطة اليوم' ومحتواها: مراجعة تطبيق أندرويد وتجربة نماذج الذكاء المجانية",
-        "ما هو التاريخ والوقت الحالي ومعلومات جهازي؟",
-        "اشرح لي الفرق بين AI Agent و Chatbot العادي بإيجاز"
-    )
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -360,48 +486,60 @@ private fun EmptyAgentWelcome(
                     modifier = Modifier.size(34.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "وكيل الذكاء الاصطناعي المجاني",
+                text = strings.welcomeTitle,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = if (agentMode) {
-                    "وضع الوكيل مفعّل مع أدوات الحساب، الذاكرة الدائمة، قراءة الويب، ومعلومات الجهاز."
-                } else {
-                    "وضع الدردشة المباشرة مفعّل بدون استدعاء أدوات."
-                },
-                style = MaterialTheme.typography.bodyMedium,
+                text = if (agentMode) strings.welcomeAgentDesc else strings.welcomeChatDesc,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(10.dp))
-            AssistChip(
-                onClick = onOpenProviders,
-                label = {
-                    Text("${provider.displayName} • ${provider.freeQuotaAr}")
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = if (provider.isReadyToUse) EmeraldSuccess else MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip(
+                    onClick = onOpenProviders,
+                    label = {
+                        val quota = if (language == AppLanguage.AR) provider.freeQuotaAr else provider.freeQuotaEn.ifBlank { provider.freeQuotaAr }
+                        Text("${provider.displayName} • $quota", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = EmeraldSuccess,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                )
+                AssistChip(
+                    onClick = onStartVoiceCall,
+                    label = { Text(if (language == AppLanguage.AR) "مكالمة صوتية" else "Voice Call") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Call,
+                            contentDescription = null,
+                            tint = EmeraldSuccess,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                )
+            }
         }
 
-        items(starters) { prompt ->
+        items(strings.starters) { prompt ->
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onPromptSelected(prompt) },
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
                 ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Text(
@@ -411,14 +549,26 @@ private fun EmptyAgentWelcome(
                 )
             }
         }
+
+        item {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "${DeveloperCredits.NAME}  •  ${DeveloperCredits.TELEGRAM_HANDLE}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+            )
+        }
     }
 }
 
 @Composable
 private fun ChatMessageBubble(
     message: ChatMessage,
+    strings: AppStrings,
+    isSpeaking: Boolean,
     isLastAssistant: Boolean,
     onCopy: () -> Unit,
+    onSpeak: () -> Unit,
     onRegenerate: () -> Unit
 ) {
     val isUser = message.role == MessageRole.USER
@@ -427,7 +577,7 @@ private fun ChatMessageBubble(
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
     ) {
         Surface(
-            modifier = Modifier.widthIn(max = 330.dp),
+            modifier = Modifier.widthIn(max = 335.dp),
             shape = RoundedCornerShape(
                 topStart = 18.dp,
                 topEnd = 18.dp,
@@ -435,26 +585,49 @@ private fun ChatMessageBubble(
                 bottomEnd = if (isUser) 4.dp else 18.dp
             ),
             color = when {
-                message.isError -> MaterialTheme.colorScheme.errorContainer
-                isUser -> MaterialTheme.colorScheme.primaryContainer
-                else -> MaterialTheme.colorScheme.surfaceVariant
-            }
+                message.isError -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f)
+                isUser -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
+                else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)
+            },
+            border = if (!isUser && !message.isError) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+            } else null
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
+                if (message.attachments.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        message.attachments.forEach { att ->
+                            AttachmentBadge(attachment = att)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
                 if (message.toolSteps.isNotEmpty()) {
-                    ToolStepsCollapsibleCard(steps = message.toolSteps)
+                    ToolStepsCollapsibleCard(steps = message.toolSteps, label = strings.agentStepsLabel)
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                Text(
-                    text = message.content,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = when {
-                        message.isError -> MaterialTheme.colorScheme.onErrorContainer
-                        isUser -> MaterialTheme.colorScheme.onPrimaryContainer
-                        else -> MaterialTheme.colorScheme.onSurface
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isUser && message.isVoiceMessage) {
+                        Icon(
+                            imageVector = Icons.Default.Mic,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
-                )
+                    Text(
+                        text = message.content,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = when {
+                            message.isError -> MaterialTheme.colorScheme.onErrorContainer
+                            isUser -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                }
 
                 if (!isUser) {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -465,6 +638,7 @@ private fun ChatMessageBubble(
                     ) {
                         val meta = buildList {
                             message.providerName?.let { add(it) }
+                            message.modelName?.let { add(it.substringAfterLast('/')) }
                             message.latencyMs?.let { add("${"%.1f".format(it / 1000.0)}s") }
                         }.joinToString(" • ")
 
@@ -479,12 +653,23 @@ private fun ChatMessageBubble(
 
                         Row {
                             IconButton(
+                                onClick = onSpeak,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isSpeaking) Icons.Default.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = if (isSpeaking) strings.stopSpeaking else strings.speakReply,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            IconButton(
                                 onClick = onCopy,
                                 modifier = Modifier.size(28.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
-                                    contentDescription = "نسخ",
+                                    contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -495,7 +680,7 @@ private fun ChatMessageBubble(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
-                                        contentDescription = "إعادة التوليد",
+                                        contentDescription = null,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -509,12 +694,39 @@ private fun ChatMessageBubble(
 }
 
 @Composable
-private fun ToolStepsCollapsibleCard(steps: List<ToolExecutionRecord>) {
+private fun AttachmentBadge(attachment: FileAttachment) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Description,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "${attachment.displayName} (${FileAttachmentProcessor.formatFileSize(attachment.sizeBytes)})",
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolStepsCollapsibleCard(steps: List<ToolExecutionRecord>, label: String) {
     var expanded by remember { mutableStateOf(false) }
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
@@ -532,7 +744,7 @@ private fun ToolStepsCollapsibleCard(steps: List<ToolExecutionRecord>) {
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "خطوات الوكيل (${steps.size})",
+                    text = "$label (${steps.size})",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -555,7 +767,7 @@ private fun ToolStepsCollapsibleCard(steps: List<ToolExecutionRecord>) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
                                 .padding(8.dp)
                         ) {
                             Text(
@@ -565,7 +777,7 @@ private fun ToolStepsCollapsibleCard(steps: List<ToolExecutionRecord>) {
                                 color = if (step.isError) MaterialTheme.colorScheme.error else EmeraldSuccess
                             )
                             Text(
-                                text = "المدخل: ${step.argumentsJson}",
+                                text = step.argumentsJson,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -591,7 +803,7 @@ private fun LiveAgentProgressCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
@@ -602,7 +814,7 @@ private fun LiveAgentProgressCard(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = status.ifBlank { "جارٍ المعالجة..." },
+                    text = status.ifBlank { "..." },
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium
                 )
@@ -626,6 +838,8 @@ private fun LiveAgentProgressCard(
 private fun ProviderQuickSwitchSheet(
     providers: List<ProviderConfig>,
     activeProviderId: String,
+    language: AppLanguage,
+    strings: AppStrings,
     onSelect: (ProviderConfig) -> Unit,
     onManageAll: () -> Unit,
     onDismiss: () -> Unit
@@ -643,13 +857,13 @@ private fun ProviderQuickSwitchSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "اختر المزود المجاني",
+                    text = strings.providersHeader,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 AssistChip(
                     onClick = onManageAll,
-                    label = { Text("إدارة المفاتيح") }
+                    label = { Text(strings.configureBtn) }
                 )
             }
 
@@ -679,13 +893,15 @@ private fun ProviderQuickSwitchSheet(
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = if (provider.isReadyToUse) "جاهز" else "يتطلب مفتاح",
+                                text = "${provider.allKnownModels.size} ${strings.modelsAvailableLabel}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (provider.isReadyToUse) EmeraldSuccess else MaterialTheme.colorScheme.error
+                                color = EmeraldSuccess
                             )
                         }
+                        val quota = if (language == AppLanguage.AR) provider.freeQuotaAr else provider.freeQuotaEn.ifBlank { provider.freeQuotaAr }
+                        val access = if (language == AppLanguage.AR) provider.accessDescriptionAr else provider.accessDescriptionEn.ifBlank { provider.accessDescriptionAr }
                         Text(
-                            text = "${provider.freeQuotaAr} • ${provider.accessDescriptionAr}",
+                            text = "$quota • $access",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -710,6 +926,7 @@ private fun ProviderQuickSwitchSheet(
 private fun ChatHistorySheet(
     sessions: List<ChatSession>,
     activeSessionId: String,
+    strings: AppStrings,
     onSelect: (ChatSession) -> Unit,
     onCreateNew: () -> Unit,
     onDelete: (ChatSession) -> Unit,
@@ -728,13 +945,13 @@ private fun ChatHistorySheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "سجل المحادثات",
+                    text = strings.historyTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 AssistChip(
                     onClick = onCreateNew,
-                    label = { Text("محادثة جديدة") },
+                    label = { Text(strings.newChat) },
                     leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 )
             }
@@ -768,7 +985,7 @@ private fun ChatHistorySheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${item.messages.size} رسالة",
+                                text = "${item.messages.size} ${strings.messagesCountSuffix}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -776,7 +993,7 @@ private fun ChatHistorySheet(
                         IconButton(onClick = { onDelete(item) }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = "حذف",
+                                contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }

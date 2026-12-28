@@ -1,7 +1,9 @@
 package com.freeai.agent.agent
 
 import com.freeai.agent.data.model.AgentSettings
+import com.freeai.agent.data.model.AppLanguage
 import com.freeai.agent.data.model.ChatMessage
+import com.freeai.agent.data.model.FileAttachment
 import com.freeai.agent.data.model.MessageRole
 import com.freeai.agent.data.model.OpenAiMessage
 import com.freeai.agent.data.model.ProviderConfig
@@ -43,6 +45,7 @@ class AgentEngine(
         primaryProvider: ProviderConfig,
         allProviders: List<ProviderConfig>,
         settings: AgentSettings,
+        attachments: List<FileAttachment> = emptyList(),
         onStatusUpdate: (String) -> Unit = {},
         onToolStep: (ToolExecutionRecord) -> Unit = {}
     ): AgentRunResult {
@@ -63,7 +66,8 @@ class AgentEngine(
                 conversation.add(OpenAiMessage(role = role, content = msg.content))
             }
         }
-        conversation.add(OpenAiMessage(role = "user", content = userPrompt))
+        val enrichedPrompt = buildPromptWithAttachments(userPrompt, attachments)
+        conversation.add(OpenAiMessage(role = "user", content = enrichedPrompt))
 
         val executedSteps = mutableListOf<ToolExecutionRecord>()
         val maxSteps = if (settings.agentModeEnabled) settings.maxAgentSteps.coerceIn(1, 10) else 1
@@ -224,10 +228,34 @@ class AgentEngine(
     }
 
     internal fun buildSystemPrompt(settings: AgentSettings): String {
-        val base = settings.customSystemPrompt.trim().ifEmpty { AgentSettings.DEFAULT_SYSTEM_PROMPT }
+        val fallbackDefault = if (settings.language == AppLanguage.EN) {
+            AgentSettings.DEFAULT_SYSTEM_PROMPT_EN
+        } else {
+            AgentSettings.DEFAULT_SYSTEM_PROMPT_AR
+        }
+        val base = settings.customSystemPrompt.trim().ifEmpty { fallbackDefault }
         if (!settings.agentModeEnabled) return base
         val toolsSection = toolRegistry.buildToolsPromptSection(settings.disabledTools)
         return if (toolsSection.isBlank()) base else "$base\n$toolsSection"
+    }
+
+    internal fun buildPromptWithAttachments(userPrompt: String, attachments: List<FileAttachment>): String {
+        if (attachments.isEmpty()) return userPrompt
+        val sb = StringBuilder()
+        if (userPrompt.isNotBlank()) {
+            sb.appendLine(userPrompt)
+            sb.appendLine()
+        }
+        sb.appendLine("=== الملفات المرفقة (Attached Files) ===")
+        attachments.forEachIndexed { idx, file ->
+            sb.appendLine("${idx + 1}. File: ${file.displayName} (${file.mimeType}, ${file.sizeBytes} bytes)")
+            if (!file.extractedText.isNullOrBlank()) {
+                sb.appendLine("--- Content ---")
+                sb.appendLine(file.extractedText)
+                sb.appendLine("--- End ---")
+            }
+        }
+        return sb.toString().trim()
     }
 
     internal fun extractToolCalls(completion: LlmCompletionResult): List<ParsedToolCall> {

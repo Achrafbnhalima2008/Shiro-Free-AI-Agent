@@ -11,6 +11,17 @@ enum class MessageRole {
 }
 
 @Serializable
+data class FileAttachment(
+    val id: String = UUID.randomUUID().toString(),
+    val displayName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val extractedText: String? = null,
+    val isImage: Boolean = false,
+    val isAudio: Boolean = false
+)
+
+@Serializable
 data class ToolExecutionRecord(
     val toolName: String,
     val argumentsJson: String,
@@ -29,6 +40,8 @@ data class ChatMessage(
     val modelName: String? = null,
     val latencyMs: Long? = null,
     val toolSteps: List<ToolExecutionRecord> = emptyList(),
+    val attachments: List<FileAttachment> = emptyList(),
+    val isVoiceMessage: Boolean = false,
     val isError: Boolean = false
 )
 
