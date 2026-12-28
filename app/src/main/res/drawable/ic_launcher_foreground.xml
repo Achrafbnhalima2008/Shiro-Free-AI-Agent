@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Neural sparkle / agent core -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M54,24 L60,44 L80,50 L60,56 L54,76 L48,56 L28,50 L48,44 Z" />
+    <path
+        android:fillColor="#A78BFA"
+        android:pathData="M74,28 L77,35 L84,38 L77,41 L74,48 L71,41 L64,38 L71,35 Z" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M34,64 L36,69 L41,71 L36,73 L34,78 L32,73 L27,71 L32,69 Z" />
+</vector>
