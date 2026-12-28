@@ -51,25 +51,6 @@ object DefaultProviders {
 
     fun list(): List<ProviderConfig> = listOf(
         ProviderConfig(
-            id = AI_HORDE_ID,
-            displayName = "AI Horde",
-            baseUrl = "https://oai.aihorde.net/v1",
-            authType = AuthType.NO_KEY_ANONYMOUS,
-            apiKey = "0000000000",
-            defaultKeyHint = "0000000000",
-            accessDescriptionAr = "بدون مفتاح (المفتاح المجهول 0000000000)",
-            freeQuotaAr = "مجاني بالكامل، مع أولوية في الطابور",
-            selectedModel = "aphrodite/meta-llama/Meta-Llama-3.1-8B-Instruct",
-            suggestedModels = listOf(
-                "aphrodite/meta-llama/Meta-Llama-3.1-8B-Instruct",
-                "koboldcpp/L3-8B-Stheno-v3.2",
-                "koboldcpp/Mistral-Nemo-Instruct-2407",
-                "koboldcpp/Qwen2.5-7B-Instruct"
-            ),
-            minRequestIntervalMs = 500L,
-            extraHeaders = mapOf("Client-Agent" to "FreeAIAgentAndroid:1.0:github")
-        ),
-        ProviderConfig(
             id = APIS_FREE_LLM_ID,
             displayName = "APIsFreeLLM",
             baseUrl = "https://api.apillmfree.com/v1",
@@ -78,14 +59,30 @@ object DefaultProviders {
             defaultKeyHint = "",
             accessDescriptionAr = "بدون مفتاح",
             freeQuotaAr = "1 طلب/ثانية لكل IP",
-            selectedModel = "gpt-4o-mini",
+            selectedModel = "free-ai",
             suggestedModels = listOf(
-                "gpt-4o-mini",
-                "llama-3.1-8b-instant",
-                "qwen-2.5-72b-instruct",
-                "deepseek-chat"
+                "free-ai"
             ),
             minRequestIntervalMs = 1100L
+        ),
+        ProviderConfig(
+            id = AI_HORDE_ID,
+            displayName = "AI Horde",
+            baseUrl = "https://oai.aihorde.net/v1",
+            authType = AuthType.NO_KEY_ANONYMOUS,
+            apiKey = "0000000000",
+            defaultKeyHint = "0000000000",
+            accessDescriptionAr = "بدون مفتاح (المفتاح المجهول 0000000000)",
+            freeQuotaAr = "مجاني بالكامل، مع أولوية في الطابور",
+            selectedModel = "koboldcpp/gemma-4-E4B-it",
+            suggestedModels = listOf(
+                "koboldcpp/gemma-4-E4B-it",
+                "koboldcpp/L3-8B-Stheno-v3.2",
+                "koboldcpp/Llama-3.2-3B-Instruct",
+                "koboldcpp/Qwen2.5-1.5B-Instruct"
+            ),
+            minRequestIntervalMs = 500L,
+            extraHeaders = mapOf("Client-Agent" to "FreeAIAgentAndroid:1.0:github")
         ),
         ProviderConfig(
             id = INFERWAY_ID,
@@ -113,11 +110,12 @@ object DefaultProviders {
             defaultKeyHint = "",
             accessDescriptionAr = "حساب مجاني (يتطلب مفتاح API)",
             freeQuotaAr = "200 طلب/يوم",
-            selectedModel = "llama-3.3-70b-instruct",
+            selectedModel = "openai/gpt-oss-20b",
             suggestedModels = listOf(
-                "llama-3.3-70b-instruct",
-                "qwen-2.5-72b-instruct",
-                "mistral-small-latest"
+                "openai/gpt-oss-20b",
+                "google/gemma-4-e2b-it",
+                "qwen/qwen4-35b-a3b",
+                "kitani/clover-2"
             ),
             minRequestIntervalMs = 200L
         ),
@@ -132,9 +130,7 @@ object DefaultProviders {
             freeQuotaAr = "يدّعي المجانية بالكامل",
             selectedModel = "default",
             suggestedModels = listOf(
-                "default",
-                "dolphin-2.9-llama3-8b",
-                "uncensored-llama3"
+                "default"
             ),
             minRequestIntervalMs = 500L
         )
@@ -143,7 +139,7 @@ object DefaultProviders {
 
 @Serializable
 data class AgentSettings(
-    val activeProviderId: String = DefaultProviders.AI_HORDE_ID,
+    val activeProviderId: String = DefaultProviders.APIS_FREE_LLM_ID,
     val agentModeEnabled: Boolean = true,
     val autoFallbackEnabled: Boolean = true,
     val maxAgentSteps: Int = 5,

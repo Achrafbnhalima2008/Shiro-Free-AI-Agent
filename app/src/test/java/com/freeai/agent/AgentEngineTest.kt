@@ -179,10 +179,11 @@ class AgentEngineTest {
 
         val engine = AgentEngine(fakeClient, registry)
         val providers = DefaultProviders.list()
+        val aiHorde = providers.first { it.id == DefaultProviders.AI_HORDE_ID }
         val result = engine.runTurn(
             userPrompt = "مرحبا",
             history = emptyList(),
-            primaryProvider = providers.first(),
+            primaryProvider = aiHorde,
             allProviders = providers,
             settings = AgentSettings(agentModeEnabled = false, autoFallbackEnabled = true)
         )
